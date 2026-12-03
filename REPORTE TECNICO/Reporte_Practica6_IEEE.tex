@@ -1,0 +1,274 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{../Figuras_IEEE/}{Figuras_IEEE/}{./}}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{flafter}     % Impide que cualquier figura/tabla aparezca antes de ser declarada
+\usepackage{stfloats}    % Mejora el control de flotantes a doble columna (table*, figure*)
+\usepackage{placeins}    % Permite \FloatBarrier antes de Conclusiones
+\usepackage{flushend}    % Equilibra automáticamente las dos columnas de la página final
+\usepackage[hidelinks]{hyperref}
+
+\addto\captionsspanish{%
+  \renewcommand{\abstractname}{Resumen}%
+  \renewcommand{\figurename}{Fig.}%
+  \renewcommand{\tablename}{TABLA}%
+}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+
+% Ajuste equilibrado de flotantes para mantener exactamente 5 páginas sin huecos
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{2pt}
+
+\begin{document}
+
+\title{Caracterización Metrológica de Latencia Digital y Concordancia Temporal en Fotopletismografía (MAX30102 vs. Biopac SS4LA)}
+
+\author{\IEEEauthorblockN{Aleixs Carbonell Montaño}
+\IEEEauthorblockA{Facultad de Instrumentación Electrónica, Universidad Veracruzana\\
+Instrumentación Biomédica (NRC: 16527) --- Docente: Dr. Pablo Samuel Luna Lozano\\
+Xalapa, Veracruz, México \quad Correo: \texttt{zs23013971@estudiantes.uv.mx}}}
+
+\maketitle
+
+\begin{abstract}
+La integración de transductores fotopletismográficos digitales sobre bus $\text{I}^2\text{C}$ introduce un retardo determinista ($\bar{\tau}_{\text{latencia}}$) y dispersión temporal (\textit{jitter}, $\sigma_{\tau}$) respecto a cadenas analógicas de referencia, distorsionando el cálculo del Tiempo de Llegada del Pulso (PAT). En este trabajo se caracteriza experimentalmente el sensor digital MAX30102 (ESP32, $400\,\text{Hz}$, lectura por interrupción física \texttt{INT}, \texttt{SAMPLE\_AVG}=1) frente al transductor analógico Biopac SS4LA (MP36, $1000\,\text{Hz}$) en $N=6$ voluntarios sanos (3 hombres, 3 mujeres; 12 registros de $120\,\text{s}$; $n=2138$ latidos), incluyendo intercambio anatómico de dedos entre registros (\texttt{REG1} y \texttt{REG2}). Todos los registros cumplieron el criterio de calidad ($\text{SNR}\ge 12\,\text{dB}$ por PSD de Welch; $0.00\%$ de potencia en $60\,\text{Hz}$). La correlación cruzada de $d\text{PPG}/dt$ en ventanas de $10\,\text{s}$ arrojó un desfase diferencial de $-31.44\pm 7.66\,\text{ms}$ en \texttt{REG1} y $-44.85\pm 9.35\,\text{ms}$ en \texttt{REG2}, con una constante global $\bar{\tau}_{\text{global}}=-38.15\pm 10.75\,\text{ms}$ (\textit{jitter} medio $4.29\,\text{ms}$). Al compensar el PAT reteniendo el $100\%$ de los latidos, el sesgo sistemático se redujo de $-39.16\pm 21.80\,\text{ms}$ a $-0.98\pm 18.85\,\text{ms}$ ($97.5\%$) con compensación por registro y a $-1.01\pm 21.80\,\text{ms}$ ($97.4\%$) con constante global, confirmando la necesidad de calibración temporal diferencial.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Fotopletismografía, latencia digital, MAX30102, Biopac SS4LA, tiempo de llegada del pulso (PAT), correlación cruzada, concordancia Bland-Altman.
+\end{IEEEkeywords}
+
+\section{Introducción}
+La propagación de la onda de pulso arterial sustenta la estimación no invasiva de rigidez vascular y presión arterial. A diferencia de la velocidad media de desplazamiento de la masa sanguínea ($\bar{v}<0.3\,\text{m/s}$), la onda de deformación elástica arterial se propaga a velocidades mayores ($\text{PWV}=\Delta d/\text{PTT}\approx 4\text{--}12\,\text{m/s}$) \cite{guyton2021,webster2010}. Al tomar el electrocardiograma (ECG) como referencia proximal y la fotopletismografía (PPG) como señal distal, el retardo medido corresponde al Tiempo de Llegada del Pulso ($\text{PAT}=\text{PEP}+\text{PTT}$), suma del periodo de pre-eyección cardíaco (PEP) y del tiempo de tránsito mecánico (PTT). Para minimizar la distorsión por reflexiones diastólicas, el pie de onda en PPG suele ubicarse mediante el máximo de su primera derivada temporal, $\max(d\text{PPG}/dt)$ \cite{webster2010}.
+
+En sistemas embebidos de monitoreo hemodinámico, los transductores ópticos digitales sobre bus $\text{I}^2\text{C}$ (como el MAX30102) sustituyen progresivamente a cadenas analógicas continuas. No obstante, el tiempo de integración del conversor $\Sigma\Delta$, el filtrado digital interno, la memoria FIFO y la transferencia serie hacia el microcontrolador introducen un desfase determinista ($\bar{\tau}_{\text{latencia}}$) y dispersión temporal (\textit{jitter}, $\sigma_{\tau}$) respecto a una cadena analógica de referencia \cite{pallas2006,max30102}. Un sesgo no compensado de decenas de milisegundos repercute directamente en el cálculo de $\text{PAT}$ y degrada cualquier estimación no invasiva de presión arterial.
+
+El objetivo de este trabajo es determinar experimentalmente $\bar{\tau}_{\text{latencia}}$ y $\sigma_{\tau}$ entre el sensor digital MAX30102 y el transductor analógico Biopac SS4LA mediante correlación cruzada de $d\text{PPG}/dt$ en sitios vasculares equivalentes, evaluar el efecto del intercambio anatómico de dedos y validar la compensación metrológica de $\text{PAT}$ tanto por registro como mediante una constante global única del hardware ($\bar{\tau}_{\text{global}}$). Los datos crudos ($N=6$), firmware, scripts ejecutables en MATLAB y tablas consolidadas se publican en GitHub \cite{repoACM}.
+
+\section{Metodología}
+
+\subsection{Arquitectura de Hardware y Sincronización}
+Se operaron simultáneamente dos cadenas de adquisición bajo parámetros estandarizados:
+\begin{enumerate}
+    \item \textit{Sistema de referencia analógico (Biopac MP36, $f_s=1000\,\text{Hz}$):} Canal 1 para ECG en derivación I (SS2L en muñecas y referencia en tobillo derecho; filtro $0.5\text{--}35\,\text{Hz}$, ganancia $1000$); Canal 2 para PPG infrarrojo (SS4LA en acoplamiento AC, $0.5\text{--}35\,\text{Hz}$); Canal 3 para el pulso digital de sincronización (\textit{Trigger}) en acoplamiento DC sin filtrado, con referencia común (\texttt{GND}) al microcontrolador \cite{biopac}. Para garantizar aislamiento galvánico, la computadora conectada al microcontrolador operó exclusivamente con batería, desconectada de la red eléctrica.
+    \item \textit{Sistema digital bajo prueba (ESP32 + MAX30102):} Mediante el firmware \texttt{Firmware\_MAX30102\_P1\_v2.ino} y el script de captura \texttt{guardar.m} ($250\,000\,\text{baudios}$), el MAX30102 se configuró en modo $\text{SpO}_2$ (procesando el canal IR de $880\,\text{nm}$), sin promediado interno (\texttt{SAMPLE\_AVG}=1), tasa óptica \texttt{SPO2\_SR}=$400\,\text{Hz}$ ($T_s=2.5\,\text{ms}$), ancho de pulso \texttt{LED\_PW}=$411\,\mu\text{s}$ (resolución ADC de $18\,\text{bits}$) y corriente \texttt{LED2\_PA}=\texttt{0x28} ($8.0\,\text{mA}$, dentro de $6.4\text{--}12.6\,\text{mA}$) manteniendo la lectura cruda entre $40\%$ y $75\%$ del rango dinámico sin saturación \cite{max30102}. La lectura se ejecutó estrictamente por interrupción externa (\texttt{INT}/\texttt{PPG\_RDY} en GPIO 27, sin \texttt{delay()}), generando una señal \textit{Trigger} (GPIO 25) de $0\,\text{V}$ a $3.3\,\text{V}$ en el instante de la muestra $n=0$ y retornando a $0\,\text{V}$ tras $121\,\text{s}$.
+\end{enumerate}
+
+\subsection{Cohorte Experimental y Protocolo de Adquisición}
+Se reclutaron $N=6$ voluntarios adultos sanos únicos (3 hombres, 3 mujeres; edad $21.83\pm 0.75\,\text{años}$; longitud de brazo derecho $79.50\pm 4.14\,\text{cm}$, Tabla~\ref{tab:cohorte}). La longitud del brazo derecho se midió con cinta inextensible desde la horquilla esternal hasta la punta distal del dedo medio (sin uña), con el sujeto erguido y el brazo abducido a $90^\circ$.
+
+\begin{table}[!htb]
+\centering
+\caption{Caracterización Antropométrica de la Cohorte ($N=6$) y Corriente IR Aplicada (\texttt{Bitacora\_Sujetos.csv})}
+\label{tab:cohorte}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{Sujeto} & \textbf{Inic.} & \textbf{Edad (a.)} & \textbf{Sexo} & \textbf{Brazo (cm)} & \textbf{$I_{\text{IR}}$ (mA)} \\
+\midrule
+SUJ01 & HMAB & 21 & M & 78 & 8.0 \\
+SUJ02 & JDADA & 21 & M & 80 & 8.0 \\
+SUJ03 & AOL & 22 & F & 77 & 8.0 \\
+SUJ04 & AVLG & 23 & F & 80 & 8.0 \\
+SUJ05 & ASV & 22 & M & 87 & 8.0 \\
+SUJ06 & AMPG & 22 & F & 75 & 8.0 \\
+\midrule
+\multicolumn{2}{l}{\textbf{Media $\pm$ DE}} & $21.83\pm 0.75$ & 3M/3F & $79.50\pm 4.14$ & $8.0\pm 0.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cada sujeto reposó sentado $3\,\text{min}$ con espalda apoyada, antebrazo derecho inmóvil a la altura del corazón y mano cubierta con un paño oscuro contra interferencia lumínica. Ambos sensores ópticos se fijaron con presión suave y uniforme. En \texttt{REG1} (posición original), el SS4LA se colocó en el dedo medio derecho y el MAX30102 en el dedo índice derecho; se inició Biopac y $3\,\text{s}$ después se activó el \textit{Trigger} del ESP32 para adquirir $120\,\text{s}$ continuos. En \texttt{REG2} (intercambio anatómico), se invirtieron ambos sensores entre índice y medio, se cubrió nuevamente la mano y, tras $60\,\text{s}$ de estabilización, se adquirió un segundo bloque sincronizado de $120\,\text{s}$.
+
+\subsection{Procesamiento Digital en MATLAB}
+Los 12 pares de registros (\texttt{.txt} y \texttt{.csv}) se procesaron en lote mediante \texttt{procesamiento\_lote\_practica6\_v2.m} en cinco etapas:
+
+\subsubsection{Alineación temporal y remuestreo}
+Ambos registros se recortaron mediante los flancos de subida y bajada del canal \textit{Trigger}. La señal IR del MAX30102 ($400\,\text{Hz}$, marcas en microsegundos) se interpoló a una rejilla uniforme de $f_s=1000\,\text{Hz}$ mediante interpolación cúbica (\texttt{spline}).
+
+\subsubsection{Control de calidad espectral (SNR)}
+Tras remover tendencia lineal (\texttt{detrend}), se estimó la densidad espectral de potencia $P_{xx}(f)$ por el método de Welch (ventanas Hanning de $4\,\text{s}$, $50\%$ de traslape):
+\begin{equation}
+\text{SNR}_{\text{dB}} = 10\log_{10}\!\left(\frac{\int_{f_1}^{f_2} P_{xx}(f)\,df}{\int_{f_3}^{f_4} P_{xx}(f)\,df}\right).
+\label{eq:snr}
+\end{equation}
+Para PPG se integró señal en $[0.5,\,12]\,\text{Hz}$ y ruido en $[15,\,35]\,\text{Hz}$, exigiendo $\text{SNR}_{\text{dB}}\ge 12\,\text{dB}$ para aceptación. Para ECG se integró señal en $[0.5,\,35]\,\text{Hz}$ y ruido en $[40,\,100]\,\text{Hz}$, auditando además la potencia relativa en $59\text{--}61\,\text{Hz}$.
+
+\subsubsection{Acondicionamiento de fase cero y derivada}
+Ambas señales PPG se filtraron con un pasa-banda Butterworth de 4.\textsuperscript{o} orden ($0.5\text{--}15\,\text{Hz}$) en secciones de segundo orden (SOS) mediante filtrado bidireccional de fase cero (\texttt{filtfilt}), sin alterar los tiempos de llegada. Se alineó automáticamente la polaridad del MAX30102 frente al SS4LA y se calculó la derivada normalizada ($d\text{PPG}/dt$) escalada por el percentil $99.5$.
+
+\subsubsection{Estimación de latencia y jitter}
+Cada registro de $120\,\text{s}$ se segmentó en 12 ventanas no solapadas de $10\,\text{s}$. En cada ventana $k$, se evaluó \texttt{xcorr(dPPG\_MAX, dPPG\_Biopac, 'normalized')} en búsqueda bidireccional de $\pm 90\,\text{ms}$ (ampliada desde $\pm 60\,\text{ms}$ para evitar truncamiento):
+\begin{equation}
+\tau_k = \frac{\arg\max_{m}\, R_{xy}[m]}{f_s}.
+\label{eq:tau}
+\end{equation}
+Con esta convención, $\tau_k>0$ implica retraso del MAX30102 respecto al Biopac y $\tau_k<0$ implica adelanto relativo del MAX30102. Se reportan $\bar{\tau}_{\text{latencia}}$ y $\sigma_{\tau}$ por registro, por condición (\texttt{REG1} vs. \texttt{REG2}) y la constante única $\bar{\tau}_{\text{global}}$ promedio de los 12 registros.
+
+\subsubsection{Cálculo de PAT y concordancia}
+Los picos R ($t_R[n]$) se detectaron sobre el ECG filtrado ($0.5\text{--}35\,\text{Hz}$) usando energía QRS ($5\text{--}22\,\text{Hz}$) y refinamiento de polaridad fija. El pie de onda $t_{\text{PPG}}[n]$ se ubicó como $\arg\max(d\text{PPG}/dt)$ en $[t_R[n]+100\,\text{ms},\,\min(t_R[n]+450\,\text{ms},\,t_R[n+1]-50\,\text{ms})]$, reteniendo el $100\%$ de los latidos sin descarte de atípicos. Se calcularon:
+\begin{align}
+\text{PAT}_{i}[n] &= t_{\text{PPG},i}[n] - t_R[n], \quad i\in\{\text{Bio},\,\text{MAX}\}, \label{eq:pat_raw}\\
+\text{PAT}_{\text{MAX,comp}}[n] &= \text{PAT}_{\text{MAX,crudo}}[n] - \bar{\tau}, \label{eq:pat_comp}
+\end{align}
+evaluando $\Delta\text{PAT}[n]=\text{PAT}_{\text{MAX}}[n]-\text{PAT}_{\text{Biopac}}[n]$ pre-compensación, con compensación individual ($\bar{\tau}=\bar{\tau}_{\text{latencia}}$) y con compensación global ($\bar{\tau}=\bar{\tau}_{\text{global}}$), junto con análisis Bland-Altman ($\pm 1.96\,\text{DE}$) \cite{bland1986}.
+
+\section{Resultados}
+
+\subsection{Calidad de Señal y Operación Óptica}
+Como muestran la Fig.~\ref{fig:snr} y la Tabla~\ref{tab:snr_lat}, los 12 registros ($100\%$) fueron aceptados superando ampliamente el umbral de $12\,\text{dB}$. La SNR media fue $29.18\pm 3.58\,\text{dB}$ en ECG ($21.40\text{--}32.98\,\text{dB}$), $45.95\pm 5.80\,\text{dB}$ en PPG Biopac ($36.58\text{--}54.43\,\text{dB}$) y $38.09\pm 5.21\,\text{dB}$ en PPG MAX30102 ($32.35\text{--}46.65\,\text{dB}$). La potencia de red a $60\,\text{Hz}$ en ECG fue $0.000\%$ en los 12 registros, verificando el aislamiento galvánico por batería. Con $I_{\text{IR}}=8.0\,\text{mA}$, el nivel DC crudo del MAX30102 se mantuvo entre $61.5\%$ y $74.5\%$ de $2^{18}$ cuentas, dentro del rango objetivo de $40\%\text{--}75\%$ sin saturación.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.98\columnwidth]{Fig1_Calidad_SNR_Grupo.png}
+\caption{Relación señal a ruido ($\text{SNR}_{\text{dB}}$) por método de Welch para ECG, PPG Biopac SS4LA y PPG MAX30102 IR en \texttt{REG1} y \texttt{REG2}. Los 12 registros superan el umbral mínimo de $12\,\text{dB}$.}
+\label{fig:snr}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\caption{Control de Calidad ($\text{SNR}_{\text{dB}}$, Nivel DC) y Caracterización de Latencia Determinista ($\bar{\tau}$) y \textit{Jitter} ($\sigma_{\tau}$) por Registro}
+\label{tab:snr_lat}
+\scriptsize
+\setlength{\tabcolsep}{4.2pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Sujeto--Reg.} & \textbf{DC (\%)} & \textbf{SNR ECG (dB)} & \textbf{SNR Bio (dB)} & \textbf{SNR MAX (dB)} & \textbf{$R_{\max}$} & \textbf{$\bar{\tau} \pm \sigma_{\tau}$ (ms)} & \textbf{Rango $\tau_k$ (ms)} \\
+\midrule
+SUJ01-R1 & 65.8 & 27.87 & 48.99 & 45.91 & 0.957 & $-27.58 \pm 4.48$ & $[-34,\,-20]$ \\
+SUJ01-R2 & 68.2 & 29.41 & 43.45 & 37.84 & 0.678 & $-59.92 \pm 7.30$ & $[-72,\,-47]$ \\
+SUJ02-R1 & 68.0 & 21.40 & 39.63 & 34.90 & 0.937 & $-38.00 \pm 5.39$ & $[-45,\,-30]$ \\
+SUJ02-R2 & 67.2 & 25.22 & 39.78 & 33.44 & 0.881 & $-30.58 \pm 5.95$ & $[-41,\,-21]$ \\
+SUJ03-R1 & 63.8 & 32.98 & 43.13 & 42.31 & 0.977 & $-17.58 \pm 2.23$ & $[-21,\,-13]$ \\
+SUJ03-R2 & 67.2 & 32.16 & 52.61 & 33.86 & 0.929 & $-44.75 \pm 3.89$ & $[-51,\,-39]$ \\
+SUJ04-R1 & 72.5 & 31.87 & 45.15 & 32.35 & 0.951 & $-34.67 \pm 3.47$ & $[-40,\,-30]$ \\
+SUJ04-R2 & 71.6 & 31.78 & 44.63 & 32.49 & 0.928 & $-42.58 \pm 2.43$ & $[-46,\,-37]$ \\
+SUJ05-R1 & 61.5 & 27.18 & 36.58 & 46.65 & 0.860 & $-34.50 \pm 2.43$ & $[-38,\,-31]$ \\
+SUJ05-R2 & 67.1 & 26.75 & 54.43 & 36.65 & 0.955 & $-45.17 \pm 3.49$ & $[-49,\,-38]$ \\
+SUJ06-R1 & 70.5 & 30.62 & 51.63 & 43.52 & 0.905 & $-36.33 \pm 4.91$ & $[-44,\,-26]$ \\
+SUJ06-R2 & 74.5 & 32.87 & 51.42 & 37.18 & 0.858 & $-46.08 \pm 5.48$ & $[-54,\,-35]$ \\
+\midrule
+\textbf{REG1 ($N=6$)} & $67.0 \pm 4.1$ & $28.65 \pm 4.20$ & $44.19 \pm 5.64$ & $40.94 \pm 5.93$ & 0.931 & $-31.44 \pm 7.66$ & \textit{Jitter} med.: 3.82 \\
+\textbf{REG2 ($N=6$)} & $69.3 \pm 3.1$ & $29.70 \pm 3.14$ & $47.72 \pm 5.89$ & $35.24 \pm 2.25$ & 0.872 & $-44.85 \pm 9.35$ & \textit{Jitter} med.: 4.76 \\
+\textbf{Global ($N=12$)} & $68.2 \pm 3.7$ & $29.18 \pm 3.58$ & $45.95 \pm 5.80$ & $38.09 \pm 5.21$ & 0.901 & $\mathbf{-38.15 \pm 10.75}$ & \textit{Jitter} med.: 4.29 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Latencia Determinista, Jitter e Intercambio Anatómico}
+En los 12 registros la polaridad óptica del MAX30102 resultó invertida respecto al SS4LA; tras alinearla, la correlación cruzada media de $d\text{PPG}/dt$ fue $R_{\max}=0.901$ ($0.931$ en \texttt{REG1}; $0.872$ en \texttt{REG2}). Ninguna de las 144 ventanas de $10\,\text{s}$ tocó el límite de $\pm 90\,\text{ms}$, caracterizando sin truncamiento a \texttt{SUJ01-R2} ($\bar{\tau}=-59.92\pm 7.30\,\text{ms}$, rango $[-72,\,-47]\,\text{ms}$).
+
+La Fig.~\ref{fig:latencia} y la Tabla~\ref{tab:snr_lat} evidencian un desfase negativo consistente en toda la cohorte (el MAX30102 adelanta al SS4LA, observable en la Fig.~\ref{fig:senales}), con $\bar{\tau}_{\text{REG1}}=-31.44\pm 7.66\,\text{ms}$ (\textit{jitter} medio $3.82\,\text{ms}$) y $\bar{\tau}_{\text{REG2}}=-44.85\pm 9.35\,\text{ms}$ (\textit{jitter} medio $4.76\,\text{ms}$). El intercambio de dedos produjo una diferencia pareada $\Delta_{\text{swap}}=\tau_{\text{REG1}}-\tau_{\text{REG2}}=+13.40\pm 14.37\,\text{ms}$ ($t=2.284$, $p=0.071$), positiva en 5 de 6 sujetos (\texttt{SUJ01}, \texttt{SUJ03}--\texttt{SUJ06}). Promediando ambas posiciones por sujeto, la dispersión inter-sujeto bajó de $10.75\,\text{ms}$ a $4.64\,\text{ms}$ ($\bar{\tau}_{\text{instr}}=-38.15\pm 4.64\,\text{ms}$).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.98\columnwidth]{Fig2_Latencia_Jitter_REG1_vs_REG2.png}
+\caption{Latencia determinista $\bar{\tau}$ y \textit{jitter} ($\pm\sigma_{\tau}$) por voluntario en \texttt{REG1} (posición original) frente a \texttt{REG2} (dedos intercambiados), junto con la constante global $\bar{\tau}_{\text{global}}=-38.15\,\text{ms}$.}
+\label{fig:latencia}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.98\columnwidth]{Fig3_Senales_Fiduciales_Ejemplo.png}
+\caption{Ventana representativa ($10\text{--}16\,\text{s}$) de \texttt{SUJ01-R1}: ECG con picos R (arriba), ondas PPG filtradas en fase cero (centro) y derivadas $d\text{PPG}/dt$ con pies de onda (abajo, $\bar{\tau}=-27.58\,\text{ms}$).}
+\label{fig:senales}
+\end{figure}
+
+\subsection{Compensación y Concordancia Temporal de PAT}
+La Tabla~\ref{tab:pat} y la Fig.~\ref{fig:pat} resumen los $2138$ latidos analizados ($1085$ en \texttt{REG1} y $1053$ en \texttt{REG2}). Sin compensación, el error medio agrupado fue $\Delta\text{PAT}_{\text{crudo}}=-39.16\pm 21.80\,\text{ms}$ ($\text{MAE}=40.66\,\text{ms}$). Con compensación individual por registro (Ec.~\ref{eq:pat_comp}), el sesgo se redujo a $-0.98\pm 18.85\,\text{ms}$ ($97.5\%$ de reducción) y el MAE a $7.72\,\text{ms}$ ($81.0\%$; $2.69\,\text{ms}$ inter-registro). Al aplicar únicamente la constante global $\bar{\tau}_{\text{global}}=-38.15\,\text{ms}$, el sesgo descendió a $-1.01\pm 21.80\,\text{ms}$ ($97.4\%$), con un MAE de $12.59\,\text{ms}$ ($69.0\%$) debido al desplazamiento remanente entre \texttt{REG1} ($+7.22\,\text{ms}$) y \texttt{REG2} ($-9.50\,\text{ms}$). El análisis Bland-Altman (Fig.~\ref{fig:ba}) confirma el centrado de ambas correcciones en cero, con límites de acuerdo ($\pm 1.96\,\text{DE}$) de $[-37.92,\,+35.96]\,\text{ms}$ (individual) y $[-43.75,\,+41.72]\,\text{ms}$ (global), frente a $[-81.90,\,+3.58]\,\text{ms}$ sin compensar.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.98\columnwidth]{Fig4_Concordancia_PAT_Grupo.png}
+\caption{Evolución latido a latido del PAT en \texttt{SUJ01-R1} (arriba) y error residual $\Delta\text{PAT}\pm\text{DE}$ pre- y post-compensación en los 12 registros (abajo).}
+\label{fig:pat}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\caption{Concordancia Temporal del PAT Latido a Latido (Media $\pm$ DE en ms) Pre- y Post-Compensación Individual y Global ($\bar{\tau}_{\text{global}}=-38.15\,\text{ms}$)}
+\label{tab:pat}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.04}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Sujeto--Reg.} & \textbf{$N_{\text{lat}}$} & \textbf{$\text{PAT}_{\text{Biopac}}$ (ms)} & \textbf{$\text{PAT}_{\text{MAX,crudo}}$ (ms)} & \textbf{$\text{PAT}_{\text{MAX,comp}}^{\text{ind}}$ (ms)} & \textbf{$\Delta\text{PAT}_{\text{crudo}}$ (ms)} & \textbf{$\Delta\text{PAT}_{\text{comp}}^{\text{ind}}$ (ms)} & \textbf{$\Delta\text{PAT}_{\text{comp}}^{\text{glob}}$ (ms)} \\
+\midrule
+SUJ01-R1 & 195 & $265.44 \pm 11.31$ & $241.81 \pm 14.19$ & $269.39 \pm 14.19$ & $-23.64 \pm 7.49$ & $+3.95 \pm 7.49$ & $+14.51 \pm 7.49$ \\
+SUJ01-R2 & 196 & $282.14 \pm 40.94$ & $226.10 \pm 20.91$ & $286.02 \pm 20.91$ & $-56.04 \pm 43.01$ & $+3.88 \pm 43.01$ & $-17.89 \pm 43.01$ \\
+SUJ02-R1 & 169 & $258.86 \pm 6.15$ & $220.17 \pm 5.80$ & $258.17 \pm 5.80$ & $-38.69 \pm 6.36$ & $-0.69 \pm 6.36$ & $-0.55 \pm 6.36$ \\
+SUJ02-R2 & 166 & $241.79 \pm 11.00$ & $208.59 \pm 14.05$ & $239.17 \pm 14.05$ & $-33.20 \pm 20.41$ & $-2.62 \pm 20.41$ & $+4.95 \pm 20.41$ \\
+SUJ03-R1 & 192 & $229.19 \pm 11.20$ & $212.44 \pm 5.13$ & $230.03 \pm 5.13$ & $-16.75 \pm 9.95$ & $+0.83 \pm 9.95$ & $+21.40 \pm 9.95$ \\
+SUJ03-R2 & 184 & $251.85 \pm 4.33$ & $198.99 \pm 4.13$ & $243.74 \pm 4.13$ & $-52.85 \pm 4.40$ & $-8.10 \pm 4.40$ & $-14.71 \pm 4.40$ \\
+SUJ04-R1 & 149 & $253.19 \pm 7.37$ & $217.59 \pm 7.09$ & $252.26 \pm 7.09$ & $-35.60 \pm 3.79$ & $-0.93 \pm 3.79$ & $+2.55 \pm 3.79$ \\
+SUJ04-R2 & 147 & $256.41 \pm 7.68$ & $212.34 \pm 6.81$ & $254.92 \pm 6.81$ & $-44.07 \pm 3.63$ & $-1.48 \pm 3.63$ & $-5.92 \pm 3.63$ \\
+SUJ05-R1 & 156 & $261.93 \pm 7.75$ & $224.30 \pm 5.76$ & $258.80 \pm 5.76$ & $-37.63 \pm 4.25$ & $-3.13 \pm 4.25$ & $+0.52 \pm 4.25$ \\
+SUJ05-R2 & 151 & $263.35 \pm 5.10$ & $213.57 \pm 5.29$ & $258.74 \pm 5.29$ & $-49.78 \pm 5.88$ & $-4.61 \pm 5.88$ & $-11.64 \pm 5.88$ \\
+SUJ06-R1 & 224 & $219.07 \pm 6.60$ & $183.29 \pm 19.94$ & $219.62 \pm 19.94$ & $-35.78 \pm 19.49$ & $+0.55 \pm 19.49$ & $+2.36 \pm 19.49$ \\
+SUJ06-R2 & 209 & $226.79 \pm 12.55$ & $179.16 \pm 21.14$ & $225.24 \pm 21.14$ & $-47.64 \pm 28.56$ & $-1.55 \pm 28.56$ & $-9.49 \pm 28.56$ \\
+\midrule
+\textbf{Inter-reg. ($N=12$)} & 12 & $250.83\pm 18.37$ & $211.53\pm 17.63$ & $249.67\pm 19.10$ & $-39.31\pm 11.62$ & $\mathbf{-1.16\pm 3.37}$ & $-1.16\pm 11.63$ \\
+\textbf{REG1 Pooled} & 1085 & $246.24\pm 20.32$ & $215.32\pm 22.25$ & $246.53\pm 21.87$ & $-30.92\pm 13.61$ & $+0.29\pm 11.00$ & $+7.22\pm 13.61$ \\
+\textbf{REG2 Pooled} & 1053 & $253.21\pm 26.60$ & $205.57\pm 21.34$ & $250.93\pm 24.82$ & $-47.65\pm 25.16$ & $-2.28\pm 24.36$ & $-9.50\pm 25.16$ \\
+\textbf{Global Pooled} & \textbf{2138} & $249.68\pm 23.88$ & $210.52\pm 22.34$ & $248.70\pm 23.47$ & $-39.16\pm 21.80$ & $\mathbf{-0.98\pm 18.85}$ & $\mathbf{-1.01\pm 21.80}$ \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{Fig5_BlandAltman_PAT_Pooled.png}
+\caption{Análisis de concordancia Bland-Altman sobre el $100\%$ de los latidos adquiridos ($n=2138$): A) $\text{PAT}_{\text{MAX,crudo}}$ sin compensar; B) compensación individual por registro; C) compensación mediante la constante global única $\bar{\tau}_{\text{global}}=-38.15\,\text{ms}$.}
+\label{fig:ba}
+\end{figure*}
+
+\section{Discusión}
+Un hallazgo clave es el \textit{signo negativo} y sistemático del desfase diferencial ($\bar{\tau}_{\text{global}}=-38.15\,\text{ms}$), indicando que la señal del Biopac SS4LA aparece retardada frente al MAX30102 en los 12 registros. Físicamente, esto obedece al balance neto de retardos de grupo entre ambas cadenas: el MAX30102 operó sin promediado (\texttt{SAMPLE\_AVG}=1), con $T_s=2.5\,\text{ms}$ e integración de $411\,\mu\text{s}$, y el firmware disparó el pulso \textit{Trigger} dentro de la interrupción \texttt{PPG\_RDY} al finalizar la muestra $n=0$, removiendo la latencia inicial de conversión de la referencia común. En contraste, el canal 2 del Biopac MP36 operó con acoplamiento AC y filtrado causal ($0.5\text{--}35\,\text{Hz}$), mientras el canal 3 (\textit{Trigger}) permaneció en DC sin filtrado; dicho filtrado causal de baja frecuencia, sumado a la respuesta del fototransistor del SS4LA, introduce un retardo de grupo neto cercano a $38\,\text{ms}$ en la banda cardíaca ($1\text{--}3\,\text{Hz}$).
+
+El intercambio anatómico de dedos evidenció una asimetría efectiva de $\Delta_{\text{swap}}/2\approx 6.70\,\text{ms}$ por dedo, atribuible a diferencias en perfusión local, presión de sujeción y geometría mecánica entre la correa del SS4LA y la tarjeta rígida del MAX30102. Promediar ambas posiciones canceló este factor y redujo la DE inter-sujeto a $4.64\,\text{ms}$.
+
+Al conservar el $100\%$ de los $2138$ latidos sin filtros de rechazo de atípicos, perturbaciones puntuales en \texttt{SUJ01-R2} ($\text{DE}=43.01\,\text{ms}$) y \texttt{SUJ06} ($\text{DE}=19.5\text{--}28.6\,\text{ms}$) ampliaron los límites $\pm 1.96\,\text{DE}$ en la Fig.~\ref{fig:ba}, aunque el núcleo de la distribución y el error inter-registro ($\text{MAE}=2.69\,\text{ms}$) confirman alta concordancia. Desde el enfoque metrológico, omitir la compensación de $38.15\,\text{ms}$ representaría un error del $15.3\%$ respecto al PAT medio ($249.68\,\text{ms}$) y superior al $20\%$ sobre un PTT típico ($\sim 180\,\text{ms}$), invalidando estimaciones absolutas de $\text{PWV}$ y presión arterial.
+
+\FloatBarrier
+\section{Conclusiones}
+Se caracterizó metrológicamente la latencia diferencial entre el sensor digital MAX30102 y el transductor analógico Biopac SS4LA en $N=6$ voluntarios ($2138$ latidos), con $100\%$ de cumplimiento en calidad espectral ($\text{SNR}>32\,\text{dB}$ en canales PPG y $0.00\%$ de interferencia a $60\,\text{Hz}$). El sistema exhibió una latencia diferencial global de $\bar{\tau}_{\text{global}}=-38.15\pm 10.75\,\text{ms}$ (promedio instrumental por sujeto de $-38.15\pm 4.64\,\text{ms}$ tras compensar el intercambio de dedos) y un \textit{jitter} medio de $4.29\,\text{ms}$. La compensación temporal eliminó el $97.5\%$ del sesgo en PAT mediante ajuste individual y el $97.4\%$ usando una constante global única del hardware, demostrando que una calibración temporal previa habilita el uso confiable de sensores ópticos digitales de bajo costo en instrumentación hemodinámica.
+
+\begin{thebibliography}{9}
+\bibitem{webster2010}
+J. G. Webster, \textit{Medical Instrumentation: Application and Design}, 4th ed. Hoboken, NJ, USA: Wiley, 2010.
+
+\bibitem{pallas2006}
+R. Pallàs-Areny, \textit{Instrumentos Electrónicos Básicos}. Barcelona, España: Marcombo, 2006.
+
+\bibitem{guyton2021}
+J. E. Hall, \textit{Guyton y Hall. Tratado de Fisiología Médica}, 14.\textsuperscript{a} ed. Barcelona, España: Elsevier, 2021.
+
+\bibitem{max30102}
+Maxim Integrated, \textit{MAX30102 High-Sensitivity Pulse Oximeter and Heart-Rate Sensor for Wearable Health}, Datasheet Rev. 1, 2018.
+
+\bibitem{biopac}
+BIOPAC Systems, Inc., \textit{MP36/MP35 Hardware Guide and SS4LA Pulse Plethysmograph Transducer Specifications}, Goleta, CA, USA, 2020.
+
+\bibitem{bland1986}
+J. M. Bland y D. G. Altman, ``Statistical methods for assessing agreement between two methods of clinical measurement,'' \textit{The Lancet}, vol. 327, no. 8476, pp. 307--310, feb. 1986.
+
+\bibitem{repoACM}
+A. Carbonell Montaño, ``Práctica 6: Validación temporal PPG (MAX30102 vs. Biopac SS4LA) --- Repositorio de datos crudos, firmware y scripts MATLAB,'' GitHub, 2026. [En línea]. Disponible: \url{https://github.com/aleixscarbo/Practica6-Validacion-Temporal-PPG-ACM}
+\end{thebibliography}
+
+\end{document}
